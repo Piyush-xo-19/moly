@@ -91,11 +91,13 @@ describe('namesPath', () => {
     ['windows', 'type c:/A//B.TXT', 'C:\\a\\b.txt', true],
     ['windows', 'cat /c/a/b.txt', 'C:\\a\\b.txt', true],
     ['windows', 'type \\\\srv\\share\\a', '\\\\srv\\share\\a', true],
-    ['windows', 'cat /d/a/b.txt', 'C:\\a\\b.txt', false],
-    ['windows', 'type C:\\x\\a\\b.txt', 'C:\\a\\b.txt', false],
+    ['windows', 'type \\a\\b.txt', 'C:\\a\\b.txt', true],
+    ['windows', 'type \\\\localhost\\C$\\a\\b.txt', 'C:\\a\\b.txt', true],
+    ['windows', 'type C:\\a\\c.txt', 'C:\\a\\b.txt', false],
     ['mac', 'cat /a/b.txt', '/a/b.txt', true],
-    ['mac', 'cat /A/b.txt', '/a/b.txt', false],
-    ['mac', 'cat /a//b.txt', '/a/b.txt', false]
+    ['mac', 'cat /a//b.txt', '/a/b.txt', true],
+    ['mac', 'cat /Jose\u0301/b.txt', '/Jos\u00e9/b.txt', true],
+    ['mac', 'cat /a/c.txt', '/a/b.txt', false]
   ])('%s: %s names %s is %s', (platform, line, path, result) => {
     expect(namesPath(line, path, platform)).toBe(result)
   })

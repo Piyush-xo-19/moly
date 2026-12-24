@@ -22,6 +22,11 @@ export function isDeviceNamespace(path: string, platform: Platform): boolean {
   return platform === 'windows' && DEVICE_NAMESPACE.test(path)
 }
 
+/** A path on another computer, or on a share of this one. */
+export function isNetworkPath(path: string, platform: Platform): boolean {
+  return platform === 'windows' && /^[\\/]{2}/.test(path)
+}
+
 function pathSegments(path: string, platform: Platform): string[] {
   return path.split(separators(platform)).filter((segment) => segment !== '')
 }
@@ -83,15 +88,25 @@ export function isExactPath(path: string, platform: Platform): boolean {
   return !segments.some(isWin32Alias)
 }
 
-/** Whether a command line holds the absolute `path`. windows: in any case, with either separator, repeated or
- *  not, and with the drive as C:/ or as Git Bash's /c/. */
-export function namesPath(line: string, path: string, platform: Platform): boolean {
-  if (platform === 'mac') return line.includes(path)
-  const spelled = (text: string): string =>
-    fold(text, platform)
-      .replace(/[\\/]+/g, '/')
-      .replace(/([a-z]):(?=\/)/g, '/$1')
-  return spelled(line).includes(spelled(path))
+/** A path an agent names while it works in `folder`, made absolute. On windows it can also be Git Bash's /c/a for
+ *  C:\a, or \a on the folder's drive. */
+export function pathIn(folder: string, path: string, platform: Platform): string {
+  const absolute = platform === 'windows' ? /^(?:[A-Za-z]:|[\\/])/ : /^\//
+  if (!absolute.test(path)) return `${folder}/${path}`
+  if (platform === 'mac') return path
+  return path
+    .replace(/^\/([A-Za-z])(?=\/|$)/, '$1:/')
+    .replace(/^[\\/](?![\\/])/, `${folder.slice(0, 2)}/`)
+}
+
+/** Whether a text holds the absolute `path`, with separators repeated or not. windows: in any case, with either
+ *  separator, and whatever stands for the drive: C:, Git Bash's /c, a share such as \\localhost\C$, or nothing. */
+export function namesPath(text: string, path: string, platform: Platform): boolean {
+  const spelled = (written: string): string =>
+    fold(written, platform).replace(platform === 'windows' ? /[\\/]+/g : /\/+/g, '/')
+  return spelled(text).includes(
+    spelled(platform === 'windows' ? path.replace(/^[A-Za-z]:/, '') : path)
+  )
 }
 
 /** The segments of `path` below `root`, in `path`'s own spelling; null when outside or not comparable. */

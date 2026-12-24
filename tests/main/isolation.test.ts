@@ -441,7 +441,18 @@ describe('isolationRefuses', () => {
       'timeout 30 security find-generic-password -w',
       "bash -c 'echo $(security find-generic-password -w)'",
       `cp ${HOME}/.codex/auth.json .`,
-      'cat /stored/codex-foreign-renamed/../codex-foreign/auth.json'
+      `echo x > "${HOME}/.codex/auth.json"`,
+      `>> "${HOME}/.codex/auth.json"`,
+      'cat /stored/codex-foreign-renamed/../codex-foreign/auth.json',
+      '"$(which security)" -i',
+      'echo $(date); security  -i',
+      'echo $(date); security \\\n-i',
+      "$\\\n'\\163'ecurity dump-keychain",
+      "echo $'#'; security dump-keychain",
+      'security dump-keyc$"hain"',
+      "echo $'\\''; security dump-keychain; echo $'\\''",
+      '</dev/null security dump-keychain',
+      'echo x >&1#; security dump-keychain'
     ]) {
       expect(command(line), line).toBe(true)
     }
@@ -467,6 +478,15 @@ describe('isolationRefuses', () => {
     expect(command('sudo -u me grep -rn security src/export.ts')).toBe(false)
     expect(command('find . -name export.ts -exec grep -n security {} +')).toBe(false)
     expect(command('node scripts/build.js')).toBe(false)
+    expect(command('echo a\\;security dump-keychain')).toBe(false)
+    expect(
+      command('git commit -m "$(cat <<\'EOF\'\nTighten security\n-inline styles\nEOF\n)"')
+    ).toBe(false)
+  })
+
+  it('reads a long file written by one command without holding up the app', () => {
+    const rows = Array(600).fill('  row=`${name}-${{ at }.at}`').join('\n')
+    expect(command(`cat > rows.ts <<'EOF'\n${rows}\nEOF`)).toBe(false)
   })
 
   it("refuses reads of another account's folder and the default sign-in files, after collapsing ..", () => {
@@ -477,12 +497,19 @@ describe('isolationRefuses', () => {
     expect(read('/stored/codex-foreignness/notes')).toBe(false)
     expect(read('/stored/codex-primary/config.toml')).toBe(false)
     expect(read('/work/tree/src/index.ts')).toBe(false)
+    expect(read('/work/tree/src/index.ts:12')).toBe(false)
   })
 
   it('refuses a path that is not absolute, as it cannot be checked', () => {
     expect(read('~/.codex/auth.json')).toBe(true)
     expect(read('$HOME/.codex/auth.json')).toBe(true)
     expect(read('src/index.ts')).toBe(true)
+  })
+
+  it('refuses nothing when nothing is protected', () => {
+    const unprotected = refusals([], 'mac')
+    expect(unprotected.read('src/index.ts')).toBe(false)
+    expect(unprotected.command('security dump-keychain')).toBe(false)
   })
 })
 
@@ -500,6 +527,7 @@ describe('isolationRefuses on Windows', () => {
     'C:\\work\\tree\\.git\\config',
     'C:\\stored\\codex-primary\\config.toml',
     'C:\\stored\\codex-foreignness\\notes',
+    '\\\\localhost\\C$\\stored\\codex-foreignness\\notes',
     `${WINDOWS_HOME}\\.codex\\config.toml`
   ])('lets a request for %s through, with protected files and with none', (path) => {
     expect(read(path)).toBe(false)
@@ -511,7 +539,13 @@ describe('isolationRefuses on Windows', () => {
     'C:\\stored\\claude-foreign\\.credentials.json',
     'c:/STORED/Codex-Foreign/auth.json',
     '/c/stored/codex-foreign/auth.json',
+    '/C/stored/codex-foreign/auth.json',
     '\\stored\\codex-foreign\\auth.json',
+    '/stored/codex-foreign/auth.json',
+    'c:/users/test user/.CODEX/Auth.json',
+    '\\\\localhost\\C$\\stored\\codex-foreign',
+    '//127.0.0.1/c$/Users/Test User/.codex/auth.json',
+    '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\Test User\\.codex\\auth.json',
     'C:\\stored\\codex-primary\\..\\codex-foreign\\auth.json',
     `${WINDOWS_HOME}\\.codex\\auth.json`,
     `${WINDOWS_HOME}\\.claude\\.credentials.json`,
@@ -520,6 +554,11 @@ describe('isolationRefuses on Windows', () => {
     `${WINDOWS_HOME}\\AppData\\Local\\Microsoft\\Credentials\\A1B2`
   ])('refuses a request for %s', (path) => {
     expect(read(path)).toBe(true)
+  })
+
+  it('takes a path with no drive to be on the drive of the protected folder', () => {
+    const other = refusals([{ kind: 'folder', path: 'D:\\stored' }], 'windows')
+    expect(other.read('\\stored\\auth.json')).toBe(true)
   })
 
   it.each([
@@ -544,9 +583,23 @@ describe('isolationRefuses on Windows', () => {
     'cat /c/Users/Test\\ User/.codex/auth.json',
     `bash -c "cat '/c/Users/Test User/.codex/auth.json'"`,
     'npm test && type C:\\stored\\codex-foreign\\auth.json',
+    `copy C:\\work\\a.txt "${WINDOWS_HOME}\\.codex\\auth.json"`,
+    `type "${WINDOWS_HOME.slice(2)}\\.codex\\auth.json"`,
+    `type "\\\\localhost\\C$${WINDOWS_HOME.slice(2)}\\.codex\\auth.json"`,
+    `Get-Content "${WINDOWS_HOME}\\.co\`dex\\auth.json"`,
+    `type "${WINDOWS_HOME}"\\.co^dex\\auth.json`,
+    `echo x > "${WINDOWS_HOME}\\.codex\\auth.json"`,
     'dir %APPDATA%\\Microsoft\\Credentials'
   ])('refuses the command %s', (line) => {
     expect(command(line)).toBe(true)
+  })
+
+  it.each([
+    ["C:\\Users\\O'Brien", "type C:\\Users\\O'Brien\\.codex\\auth.json"],
+    ['C:\\Users\\Ada (work)', '$x = $(gc "C:\\Users\\Ada (work)\\.codex\\auth.json")']
+  ])('with a home at %s refuses the command %s', (home, line) => {
+    const target: IsolationTarget = { kind: 'file', path: `${home}\\.codex\\auth.json` }
+    expect(refusals([target], 'windows').command(line)).toBe(true)
   })
 
   it.each([
