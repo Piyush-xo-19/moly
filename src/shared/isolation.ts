@@ -1,5 +1,7 @@
-import { lexicalPath, parseCommandLine } from './command-risk'
+import { parseCommandLine } from './command-risk'
+import { isExactPath, isWithin, namesPath, samePath } from './path-rules'
 import { commandOf, pathsOf, type AskedCall } from './permissions'
+import type { Platform } from './platform'
 import { escapeRegExp } from './reg-exp'
 
 export type IsolationTarget =
@@ -18,11 +20,12 @@ export type IsolationTarget =
 // cannot read, or one that hands a script to a shell or another interpreter, is matched as text
 // from any position, its parameters completed the same way and its quotes, substitutions and
 // braces turned to spaces. A request's files are refused inside a folder or as the file, and when a
-// path is not absolute: ACP sends absolute paths, so any other cannot be checked.
-export function isolationRefuses(request: AskedCall, targets: IsolationTarget[]): boolean {
-  const patterns = targets.map((target) =>
-    target.kind === 'command' ? target.pattern : `*${target.path}*`
-  )
+// path is not exact: ACP sends absolute paths, so any other cannot be checked.
+export function isolationRefuses(
+  request: AskedCall,
+  targets: IsolationTarget[],
+  platform: Platform
+): boolean {
   const asked = commandOf(request)
   if (asked !== null) {
     const command = withAnsiCDecoded(asked)
@@ -35,31 +38,43 @@ export function isolationRefuses(request: AskedCall, targets: IsolationTarget[])
         )
       )
     ]
-    const runs = commandRuns(command, programs)
-    const tried =
-      runs ??
-      [command, command.replace(QUOTING, ''), ...completions(command, programs)].map((text) =>
-        text.replace(/[`'"$(){}]/g, ' ')
+    // PowerShell and cmd read a backslash as a separator, Git Bash as an escape.
+    const lines = platform === 'windows' ? [command, command.replaceAll('\\', '/')] : [command]
+    return lines.some((line) => {
+      const runs = commandRuns(line, programs)
+      const tried =
+        runs ??
+        [line, line.replace(QUOTING, ''), ...completions(line, programs)].map((text) =>
+          text.replace(/[`'"$(){}]/g, ' ')
+        )
+      return targets.some((target) =>
+        tried.some((run) =>
+          target.kind === 'command'
+            ? globMatch(runs ? target.pattern : `*${target.pattern}`, run)
+            : namesPath(run, target.path, platform)
+        )
       )
-    return patterns.some((pattern) =>
-      tried.some((run) => globMatch(runs ? pattern : `*${pattern}`, run))
-    )
+    })
   }
-  return pathsOf(request).some((path) => {
-    const resolved = path.startsWith('/') ? lexicalPath(path, '/') : null
-    return resolved === null || targets.some((target) => holds(target, resolved))
-  })
+  return pathsOf(request).some(
+    (path) =>
+      !isExactPath(path, platform) || targets.some((target) => holds(target, path, platform))
+  )
 }
 
-function holds(target: IsolationTarget, path: string): boolean {
-  switch (target.kind) {
-    case 'file':
-      return path === target.path
-    case 'folder':
-      return path === target.path || path.startsWith(`${target.path}/`)
-    case 'command':
-      return false
-  }
+function holds(target: IsolationTarget, path: string, platform: Platform): boolean {
+  if (target.kind === 'command') return false
+  const asked = platform === 'windows' ? withDrive(path, target.path) : path
+  return target.kind === 'file'
+    ? samePath(asked, target.path, platform)
+    : isWithin(asked, target.path, platform)
+}
+
+// Git Bash writes C:\a as /c/a. A path with no drive is on the current one, taken to be the target's.
+function withDrive(path: string, target: string): string {
+  return path
+    .replace(/^\/([A-Za-z])(?=\/|$)/, '$1:/')
+    .replace(/^[\\/](?![\\/])/, `${target.slice(0, 2)}/`)
 }
 
 const listed = (...lists: string[]): string[] => lists.flatMap((list) => list.split(' '))

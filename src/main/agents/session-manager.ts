@@ -5842,7 +5842,7 @@ export class SessionManager {
     const script = molyScriptTool(request.toolCall)
     const title =
       (script ? scriptDescription(request.toolCall.rawInput) : null) ?? request.toolCall.title ?? ''
-    if (isolationRefuses({ title, toolCall: request.toolCall }, refused)) {
+    if (isolationRefuses({ title, toolCall: request.toolCall }, refused, platform)) {
       runtime.transcript.notice(t('chat.isolationRefused', { title }))
       // Without a reject option, cancelling is the only answer that keeps the call from running.
       const reject = pickOptionId(options, 'reject')
