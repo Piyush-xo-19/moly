@@ -24,7 +24,7 @@ export const CDP_ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
     'setSkipAllPauses'
   ],
   Emulation: ['setFocusEmulationEnabled'],
-  Input: ['dispatchMouseEvent'],
+  Input: ['dispatchKeyEvent', 'dispatchMouseEvent', 'insertText'],
   Log: ['enable', 'startViolationsReport'],
   Network: ['enable', 'setAttachDebugStack'],
   Page: [
@@ -65,6 +65,31 @@ const browserShim = new Set([
   'Target.attachToTarget',
   'Target.detachFromTarget'
 ])
+
+const CTRL = 2
+const META = 4
+const SHIFT = 8
+const KEY = { insert: 45, delete: 46, c: 67, v: 86, x: 88 }
+const CTRL_CLIPBOARD_KEYS = new Set([KEY.insert, KEY.c, KEY.v, KEY.x])
+const SHIFT_CLIPBOARD_KEYS = new Set([KEY.insert, KEY.delete])
+const NAMED_CLIPBOARD_KEYS = new Set<unknown>(['Copy', 'Cut', 'Paste'])
+
+// A key event reaches the author's clipboard through a shortcut, a clipboard key name, or an
+// editing command. All commands are refused: the driver sends none and Chromium takes many spellings.
+function reachesClipboard({
+  key,
+  windowsVirtualKeyCode: code,
+  modifiers,
+  commands
+}: Record<string, unknown>): boolean {
+  if (commands !== undefined && !(Array.isArray(commands) && commands.length === 0)) return true
+  if (NAMED_CLIPBOARD_KEYS.has(key)) return true
+  if (typeof code !== 'number' || typeof modifiers !== 'number') return false
+  return (
+    ((modifiers & (CTRL | META)) !== 0 && CTRL_CLIPBOARD_KEYS.has(code)) ||
+    ((modifiers & SHIFT) !== 0 && SHIFT_CLIPBOARD_KEYS.has(code))
+  )
+}
 
 export function decideCommand(
   method: string,
@@ -121,6 +146,8 @@ export function decideCommand(
     if (method === 'Target.setAutoAttach') return { kind: 'forward' }
     if (method === 'Page.navigate' && (typeof p.url !== 'string' || !isAllowedPreviewUrl(p.url)))
       return refuse(tEnglish('preview.cdp.navigationDenied', { url: String(p.url) }))
+    if (method === 'Input.dispatchKeyEvent' && reachesClipboard(p))
+      return refuse(tEnglish('preview.cdp.clipboard'))
     if (allowedMethods.has(method)) return { kind: 'forward' }
   }
   return refuse(tEnglish('preview.cdp.unavailable', { method }))

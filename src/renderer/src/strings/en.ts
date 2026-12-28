@@ -262,6 +262,7 @@ export const en = {
       oneContext: 'The preview has one browser context; isolated contexts are not available',
       navigationDenied: 'Navigation to {url} is not allowed',
       unavailable: '{method} is not available in the Moly preview',
+      clipboard: 'Copy, cut, paste and editing commands are not available in the Moly preview',
       busy: 'Preview debugger is already in use',
       devtoolsOpen: 'DevTools is open on this preview; close it so agents can use the preview',
       closed: 'preview closed',

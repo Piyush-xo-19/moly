@@ -282,6 +282,58 @@ describe('CDP bridge', () => {
     expect(s.hooks.restoreUiFocus).toHaveBeenCalledTimes(1)
   })
 
+  it('forwards typing and editing keys to the page and its frames', async () => {
+    const s = setup()
+    await s.send('Target.getTargets')
+    s.debuggerApi.emit('message', {}, 'Target.attachedToTarget', { sessionId: 'child' })
+    for (const params of [
+      { type: 'keyDown', key: 'v', windowsVirtualKeyCode: 86, modifiers: 0, text: 'v' },
+      { type: 'keyDown', key: 'V', windowsVirtualKeyCode: 86, modifiers: 8, text: 'V' },
+      { type: 'rawKeyDown', key: 'a', windowsVirtualKeyCode: 65, modifiers: 2 },
+      { type: 'rawKeyDown', key: 'Delete', windowsVirtualKeyCode: 46, modifiers: 0 },
+      { type: 'keyDown', key: 'Enter', windowsVirtualKeyCode: 13, commands: [] }
+    ]) {
+      expect(await s.send('Input.dispatchKeyEvent', params, 'moly-page')).toHaveProperty('result')
+      expect(s.debuggerApi.sendCommand).toHaveBeenLastCalledWith(
+        'Input.dispatchKeyEvent',
+        params,
+        undefined
+      )
+    }
+    await s.send('Input.insertText', { text: 'hello' }, 'child')
+    expect(s.debuggerApi.sendCommand).toHaveBeenLastCalledWith(
+      'Input.insertText',
+      { text: 'hello' },
+      'child'
+    )
+  })
+
+  it.each([
+    ['Ctrl+C', { windowsVirtualKeyCode: 67, modifiers: 2 }],
+    ['Ctrl+V', { windowsVirtualKeyCode: 86, modifiers: 2 }],
+    ['Ctrl+Shift+V', { windowsVirtualKeyCode: 86, modifiers: 10 }],
+    ['Ctrl+X', { windowsVirtualKeyCode: 88, modifiers: 2 }],
+    ['Meta+V', { windowsVirtualKeyCode: 86, modifiers: 4 }],
+    ['Ctrl+Insert', { windowsVirtualKeyCode: 45, modifiers: 2 }],
+    ['Shift+Insert', { windowsVirtualKeyCode: 45, modifiers: 8 }],
+    ['Shift+Delete', { windowsVirtualKeyCode: 46, modifiers: 8 }],
+    ['the Copy key', { key: 'Copy' }],
+    ['the Cut key', { key: 'Cut' }],
+    ['the Paste key', { key: 'Paste' }],
+    ['an editing command', { commands: ['paste'] }]
+  ])('keeps the clipboard away from %s', async (_name, params) => {
+    const s = setup()
+    for (const type of ['rawKeyDown', 'keyDown'])
+      expect(
+        await s.send('Input.dispatchKeyEvent', { type, ...params }, 'moly-page')
+      ).toMatchObject({
+        error: {
+          message: 'Copy, cut, paste and editing commands are not available in the Moly preview'
+        }
+      })
+    expect(s.debuggerApi.sendCommand).toHaveBeenCalledTimes(1)
+  })
+
   it('captures page PNG/JPEG through the hook and forwards clips, webp and children', async () => {
     const s = setup()
     expect(await s.send('Page.captureScreenshot', {}, 'moly-page')).toMatchObject({
