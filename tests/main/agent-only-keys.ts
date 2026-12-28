@@ -431,6 +431,7 @@ export const AGENT_ONLY_KEYS: readonly StringKey[] = [
   'orchestrator.sentPull.refused.wait',
   'preview.cdp.bufferLimit',
   'preview.cdp.busy',
+  'preview.cdp.clipboard',
   'preview.cdp.closeTarget',
   'preview.cdp.closed',
   'preview.cdp.commandLimit',
