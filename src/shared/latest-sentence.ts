@@ -15,10 +15,14 @@ export function plainText(reply: string): string {
     .replace(/`/gu, '')
 }
 
-// The last plain statement of the reply: markdown marks dropped and a closing offer such as
-// "Want me to push?" skipped when an earlier sentence exists.
+// Table rows and divider lines hold no sentence.
+const LAYOUT_LINE = /^[ \t]*(?:\|.*|(?:[-*_=][ \t]*){3,})$/gmu
+
+// The last plain statement of the reply: markdown marks dropped, a link read as its label, and a
+// closing offer such as "Want me to push?" skipped when an earlier sentence exists.
 export function latestSentence(reply: string): string {
-  const plain = plainText(reply)
+  const prose = reply.replace(LAYOUT_LINE, '').replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/gu, '$1')
+  const plain = plainText(prose)
   const sentences = [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(plain)]
     .map(({ segment }) => segment.trim())
     .filter(Boolean)
