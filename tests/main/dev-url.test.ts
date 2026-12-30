@@ -20,6 +20,10 @@ describe('findDevServerUrl', () => {
     ['| Web | http://localhost:3000|', 'http://localhost:3000'],
     ['http://localhost:3000/a_b_', 'http://localhost:3000/a_b_'],
     ['http://localhost:3000/item:2_', 'http://localhost:3000/item:2_'],
+    ['[http://localhost:3000](http://localhost:3000)', 'http://localhost:3000'],
+    ['[http://localhost:3000/app](http://localhost:3000/app)', 'http://localhost:3000/app'],
+    ['**[http://127.0.0.1:8080](http://127.0.0.1:8080)**', 'http://127.0.0.1:8080'],
+    ['http://localhost:3000/?tag[]=a', 'http://localhost:3000/?tag[]=a'],
     ['http://localhost', null]
   ])('%s', (text, expected) => expect(findDevServerUrl(text)).toBe(expected))
 })
