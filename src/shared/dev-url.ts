@@ -8,7 +8,9 @@ export interface DevServerAddress {
 
 export function findDevServerUrl(text: string): string | null {
   const candidates =
-    text.match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d+[^\s<>"'`]*/gi) ?? []
+    text.match(
+      /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d+(?:(?!\]\()[^\s<>"'`])*/gi
+    ) ?? []
   for (const candidate of candidates) {
     // Agents wrap links in markdown. A final _ is part of a path, except straight after the port.
     const value = candidate.replace(/(?:[.,;:!?)}\]*~|]|(?<=\/\/[^/]+:\d+\/?)_+)+$/, '')
