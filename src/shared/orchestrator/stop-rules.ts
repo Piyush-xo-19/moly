@@ -54,6 +54,15 @@ const DROPS_DATA = /\bdropdb\b|\bflush(?:all|db)\b/i
 const MIGRATES =
   /\bmigrat(?:e|ion|ions)\b|\bdb:(?:migrate|rollback|reset|drop|push)\b|\bdb push\b|\balembic\s+(?:upgrade|downgrade)\b|\bdrizzle-kit\s+(?:push|drop)\b/i
 const SCRIPT_FILE = /(?:\.(?:sh|bash|zsh)|(?:^|\/)Makefile)$/
+const GIT_ESCAPES: Record<string, string> = {
+  a: '\x07',
+  b: '\x08',
+  t: '\t',
+  n: '\n',
+  v: '\x0b',
+  f: '\f',
+  r: '\r'
+}
 // The classifier judges where a command reaches against a worktree; only what it deletes counts here.
 const ANY_WORKTREE = '/worktree'
 const SHOWN_PER_REASON = 3
@@ -214,10 +223,17 @@ export function parseDiff(diff: string): ChangedFile[] {
   return files
 }
 
-// Git ends a name that has a space with a tab, and quotes one that has a quote or a backslash.
+// Git ends a name that has a space with a tab, and C-quotes one with control chars, " or \.
 function pathOf(name: string): string {
   const written = name.replace(/\t$/, '')
-  const plain = written.startsWith('"') ? written.slice(1, -1).replace(/\\(.)/g, '$1') : written
+  const plain =
+    written.length >= 2 && written.startsWith('"') && written.endsWith('"')
+      ? written
+          .slice(1, -1)
+          .replace(/\\([0-3][0-7]{2}|[abtnvfr"\\])/g, (_, code: string) =>
+            code.length === 3 ? String.fromCharCode(parseInt(code, 8)) : (GIT_ESCAPES[code] ?? code)
+          )
+      : written
   return plain.slice(2)
 }
 

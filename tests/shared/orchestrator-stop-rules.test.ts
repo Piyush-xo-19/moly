@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ASK_BEFORE, type PlannedTask } from '../../src/shared/orchestrator/state'
 import {
@@ -8,6 +11,7 @@ import {
   planStops,
   stopEvent
 } from '../../src/shared/orchestrator/stop-rules'
+import { exec, fixtureGitEnv } from '../fixtures/git'
 
 const plan = (
   approach: string,
@@ -207,6 +211,120 @@ describe('changes', () => {
       'a "b"/server.key'
     ])
   })
+
+  it('decodes C-style escapes and three-digit octal escapes in quoted names', () => {
+    const names = [
+      'diff --git "a/a\\ab\\bb\\tb\\nb\\vb\\fb\\rb" "b/a\\ab\\bb\\tb\\nb\\vb\\fb\\rb"',
+      '--- /dev/null',
+      '+++ "b/a\\ab\\bb\\tb\\nb\\vb\\fb\\rb"',
+      'diff --git "a/src/oauth\\001callback.ts" "b/src/oauth\\001callback.ts"',
+      '--- /dev/null',
+      '+++ "b/src/oauth\\001callback.ts"',
+      'diff --git "a/a\\0012\\177\\400\\z\\\\tb" "b/a\\0012\\177\\400\\z\\\\tb"',
+      '--- /dev/null',
+      '+++ "b/a\\0012\\177\\400\\z\\\\tb"',
+      'diff --git "a/My App/.env\\t" "b/My App/.env\\t"',
+      '--- /dev/null',
+      '+++ "b/My App/.env\\t"\t',
+      'diff --git "a/certs/k\\t.pem" "b/certs/k\\t.pem"',
+      'Binary files /dev/null and "b/certs/k\\t.pem" differ'
+    ].join('\n')
+    expect(parseDiff(names).map(({ path }) => path)).toEqual([
+      'a\x07b\x08b\tb\nb\x0bb\fb\rb',
+      'src/oauth\x01callback.ts',
+      'a\x012\x7f\\400\\z\\tb',
+      'My App/.env\t',
+      'certs/k\t.pem'
+    ])
+  })
+
+  it('matches stops for decoded filenames containing tabs, newlines, returns or octal bytes', () => {
+    const names = [
+      'diff --git "a/src/auth\\tcheck.ts" "b/src/auth\\tcheck.ts"',
+      '--- /dev/null',
+      '+++ "b/src/auth\\tcheck.ts"',
+      'diff --git "a/src/auth\\ncheck.ts" "b/src/auth\\ncheck.ts"',
+      '--- /dev/null',
+      '+++ "b/src/auth\\ncheck.ts"',
+      'diff --git "a/src/billing\\rhelper.ts" "b/src/billing\\rhelper.ts"',
+      '--- /dev/null',
+      '+++ "b/src/billing\\rhelper.ts"',
+      'diff --git "a/src/oauth\\001callback.ts" "b/src/oauth\\001callback.ts"',
+      '--- /dev/null',
+      '+++ "b/src/oauth\\001callback.ts"'
+    ].join('\n')
+    expect(changeStops(parseDiff(names), ASK_BEFORE)).toEqual([
+      { reason: 'payments', what: 'src/billing\rhelper.ts' },
+      { reason: 'access', what: 'src/auth\tcheck.ts' },
+      { reason: 'access', what: 'src/auth\ncheck.ts' },
+      { reason: 'access', what: 'src/oauth\x01callback.ts' }
+    ])
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'decodes quoted paths from actual git diff output with core.quotePath=false',
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), 'moly-stop-rules-'))
+      try {
+        const home = join(root, 'home')
+        const repo = join(root, 'repo')
+        await mkdir(home, { recursive: true })
+        await mkdir(repo, { recursive: true })
+        const env = fixtureGitEnv(home)
+        const git = async (...args: string[]): Promise<string> =>
+          (await exec('git', args, { cwd: repo, env })).stdout
+
+        await git('init', '-b', 'main')
+        await writeFile(join(repo, 'README.md'), 'base\n')
+        await git('add', 'README.md')
+        await git('commit', '-m', 'base')
+        await git('checkout', '-b', 'task')
+
+        const files = [
+          'src/auth\tcheck.ts',
+          'src/auth\ncheck.ts',
+          'src/billing\rhelper.ts',
+          'src/oauth\x01callback.ts',
+          'src/auth\\tcheck.ts',
+          'My App/.env\t',
+          'a\x07b\x08c\x0bd\x0ce',
+          'конфиг/.env'
+        ]
+        for (const file of files) {
+          const full = join(repo, file)
+          await mkdir(dirname(full), { recursive: true })
+          await writeFile(full, 'x\n')
+        }
+        await git('add', '.')
+        await git('commit', '-m', 'fixtures')
+
+        const raw = await git(
+          '-c',
+          'core.quotePath=false',
+          'diff',
+          '-U0',
+          '--no-color',
+          '--no-ext-diff',
+          '--no-renames',
+          '--src-prefix=a/',
+          '--dst-prefix=b/',
+          'main...HEAD'
+        )
+        const parsed = parseDiff(raw)
+        expect(parsed.map(({ path }) => path).sort()).toEqual([...files].sort())
+        expect(changeStops(parsed, ASK_BEFORE)).toEqual([
+          { reason: 'payments', what: 'src/billing\rhelper.ts' },
+          { reason: 'access', what: 'src/auth\tcheck.ts' },
+          { reason: 'access', what: 'src/auth\ncheck.ts' },
+          { reason: 'access', what: 'src/auth\\tcheck.ts' },
+          { reason: 'access', what: 'src/oauth\x01callback.ts' },
+          { reason: 'secrets', what: 'конфиг/.env' }
+        ])
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('matches changed paths, SQL that deletes in any file and commands only in scripts', () => {
     expect(changeStops(parseDiff(diff), ASK_BEFORE)).toEqual([
