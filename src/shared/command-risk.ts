@@ -199,9 +199,41 @@ function packageRisk(args: string[]): Risk {
   return scriptRisk(sub)
 }
 
+// Short flags of a git command whose value is glued to them or is the next word.
+const GIT_VALUE_FLAGS: Partial<Record<string, string>> = {
+  branch: 'u',
+  checkout: 'bB',
+  restore: 's',
+  switch: 'cC',
+  tag: 'mFu'
+}
+
+// The words up to `--` with grouped flags apart and without the values: -qf is -q -f, -bfix is -b.
+function gitWords(sub: string, options: string[]): string[] {
+  const takesValue = GIT_VALUE_FLAGS[sub] ?? ''
+  const words: string[] = []
+  for (let i = 0; i < options.length; i++) {
+    const option = options[i]
+    if (!/^-\w/.test(option)) {
+      words.push(option)
+      if (option === '--') break
+      if (option === '--sort') i++
+      continue
+    }
+    for (let at = 1; at < option.length; at++) {
+      words.push(`-${option[at]}`)
+      if (!takesValue.includes(option[at])) continue
+      if (at === option.length - 1) i++
+      break
+    }
+  }
+  return words
+}
+
 // Throws away uncommitted work or a ref of the repository every worktree shares.
 function gitDiscards(sub: string, options: string[]): boolean {
-  const has = (...flags: string[]): boolean => options.some((option) => flags.includes(option))
+  const words = gitWords(sub, options)
+  const has = (...flags: string[]): boolean => words.some((word) => flags.includes(word))
   switch (sub) {
     case 'clean':
     case 'rm':
@@ -237,7 +269,7 @@ function gitRisk(args: string[]): Risk {
   if (gitDiscards(sub, options)) return outside('deletes')
   if (GIT_NETWORK.has(sub)) return outside('network')
   if (GIT_HISTORY.has(sub)) return safe('history')
-  const listing = options.every((option) => option.startsWith('-') && !/^-[dDmM]$/.test(option))
+  const listing = gitWords(sub, options).every((word) => /^-(?![dDmMu]$)/.test(word))
   if ((sub === 'branch' || sub === 'tag' || sub === 'remote') && listing) return safe('history')
   if (sub === 'stash' && (options[0] === 'list' || options[0] === 'show')) return safe('history')
   return GIT_LOCAL.has(sub) ? LOCAL : UNKNOWN

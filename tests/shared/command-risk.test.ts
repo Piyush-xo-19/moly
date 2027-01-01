@@ -28,12 +28,15 @@ describe('commands that change nothing', () => {
     }
   )
 
-  it.each(['git status', 'git log --oneline -5', 'git diff HEAD~1 -- src', 'git branch'])(
-    '%s looks at the history',
-    (command) => {
-      expect(commandRisk(command, WORKTREE)).toEqual({ level: 'safe', kind: 'history' })
-    }
-  )
+  it.each([
+    'git status',
+    'git log --oneline -5',
+    'git diff HEAD~1 -- src',
+    'git branch',
+    'git branch --sort -committerdate'
+  ])('%s looks at the history', (command) => {
+    expect(commandRisk(command, WORKTREE)).toEqual({ level: 'safe', kind: 'history' })
+  })
 
   it.each([
     'ls -la src',
@@ -68,6 +71,13 @@ describe('commands that change this worktree', () => {
     'npm run lint:fix',
     'git checkout main',
     'git restore --staged src/a.ts',
+    'git restore -qS src/a.ts',
+    'git branch -am main',
+    'git branch -u origin/main',
+    'git checkout -bfix',
+    'git switch -cfeature',
+    'git tag -a v1.0.0 -m "-d is gone"',
+    'git tag -a v1.0.0 --message "- fixed the login"',
     'git stash'
   ])('%s', (command) => {
     expect(level(command)).toBe('local')
@@ -86,7 +96,16 @@ describe('commands that reach outside this worktree', () => {
     ['git stash drop', ['deletes']],
     ['git stash clear', ['deletes']],
     ['git branch -D main', ['deletes']],
+    ['git branch -df feat', ['deletes']],
+    ['git branch -Df feat', ['deletes']],
+    ['git branch -fd feat', ['deletes']],
     ['git tag -d v1.0.0', ['deletes']],
+    ['git checkout -qf main', ['deletes']],
+    ['git checkout -qp', ['deletes']],
+    ['git switch -qf main', ['deletes']],
+    ['git restore --staged -qW src/a.ts', ['deletes']],
+    ['git restore -SW src/a.ts', ['deletes']],
+    ['git restore -sRELEASE-2 src/a.ts', ['deletes']],
     ['git push --force origin feat/checkout', ['publishes']],
     ['npm publish', ['publishes']],
     ['gh pr create --fill', ['publishes']],
