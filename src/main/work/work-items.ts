@@ -254,7 +254,9 @@ export function reportCheck(
     ...finding
   }))
   const replaced = new Set(checks.reports[input.step]?.findings.map(({ id }) => id))
-  const inherited = inheritedDecisions(findings, checks, replaced, others)
+  // An unfixed remark needs a new decision even when a previous re-check used the same words.
+  const reported = findings.slice(verdicts.notFixed.length)
+  const inherited = inheritedDecisions(reported, checks, replaced, others)
   const updated: ItemChecks = {
     ...checks,
     reports: {
@@ -291,8 +293,7 @@ export function stuck(item: WorkItem, reason: string, kind: StopKind): WorkItem 
     : item
 }
 
-// A re-check rules on every earlier remark. One not confirmed fixed comes back as a remark of the
-// item, worded apart from the earlier one so the earlier decision is never taken over for it.
+// A re-check rules on every earlier remark. Each unfixed one comes back as a finding.
 function earlierVerdicts(
   item: WorkItem,
   earlier: z.output<typeof verdictSchema>[] = []

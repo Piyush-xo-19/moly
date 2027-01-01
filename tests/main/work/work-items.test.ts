@@ -481,6 +481,23 @@ describe('a re-check of fixes', () => {
     expect(after.state).toBe('checking')
   })
 
+  it('requires a new decision when another re-check also found the same remark unfixed', () => {
+    const report = { step: 'recheck', fresh: true, earlier: [{ id: 'F1', fixed: false }] }
+    const first = reportCheck(opened(), emptyChecks(), { ...report, findings: [] }, [])
+    const previous = reportFixes(first.item, first.checks, [
+      { finding: 'F1', outcome: 'applied', change: 'Added the check' }
+    ])
+    const { item, checks } = reportCheck(
+      opened(),
+      emptyChecks(),
+      { ...report, findings: [{ ...finding(), finding: 'Other' }] },
+      [fixedItem().checks, previous.checks]
+    )
+    expect(item).toMatchObject({ state: 'checking', fixes: 'waiting' })
+    expect(itemStatus(item, checks).undecided.map(({ id }) => id)).toEqual(['F1'])
+    expect(checks.decisions.F2).toMatchObject({ outcome: 'rejected', carried: true })
+  })
+
   it('needs a verdict for every earlier remark, and none on a full check', () => {
     const item = opened()
     const report = { step: 'recheck', fresh: true, findings: [] }
