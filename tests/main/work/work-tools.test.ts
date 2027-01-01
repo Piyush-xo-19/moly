@@ -391,6 +391,43 @@ describe('checks in fresh sessions', () => {
     )
   })
 
+  it.each(['empty', 'identical'])(
+    'keeps the first report on an overlapping %s retry',
+    async (retry) => {
+      await call('work_built', { item: 'W1' })
+      checkers.reported.mockImplementation(async (id) => {
+        store.update((state) => {
+          const checker = state.sessions.find((session) => session.id === id)?.checker
+          if (checker) checker.reported = true
+        })
+      })
+      const ctx = {
+        callerSessionId: 'checker',
+        spaceId: store.get().spaces[0].id,
+        linear: false,
+        jira: false
+      }
+      const input = { item: 'W1', step: 'review', fresh: true, findings: [finding()] }
+      const [first, second] = await Promise.all([
+        mcp.commands.dispatch(ctx, 'report_check', input),
+        mcp.commands.dispatch(
+          ctx,
+          'report_check',
+          retry === 'empty' ? { ...input, findings: [] } : input
+        )
+      ])
+      expect(first).toMatchObject({ kind: 'done', value: { findings: [{ id: 'F1' }] } })
+      expect(second).toEqual({
+        kind: 'failed',
+        text: t('work.checker.reported', { step: 'review', item: 'W1' })
+      })
+      expect(checkers.reported).toHaveBeenCalledOnce()
+      expect((await checks.read('flow')).items.W1.reports.review.findings).toEqual([
+        { ...finding(), id: 'F1' }
+      ])
+    }
+  )
+
   it('a checker that could not run stops the item with its reason, and only with no findings', async () => {
     await call('work_built', { item: 'W1' })
     const stop = { item: 'W1', step: 'review', fresh: true, couldNotRun: 'the skill is missing' }

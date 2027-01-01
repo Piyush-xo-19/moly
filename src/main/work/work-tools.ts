@@ -11,6 +11,7 @@ import { projectOfSession } from '../../shared/sessions'
 import { openItemsWithoutFlow } from '../../shared/work-flow'
 import { tEnglish } from '../../renderer/src/strings/t'
 import type { MolylabContext, MolylabMcp } from '../comms/molylab-mcp'
+import { KeyedQueue } from '../keyed-queue'
 import type { StateStore } from '../store'
 import { chainOf } from './chain'
 import { flowSession } from './flow-session'
@@ -98,6 +99,8 @@ export interface WorkToolsDeps {
 }
 
 export class WorkTools {
+  private readonly checkerReports = new KeyedQueue()
+
   constructor(private readonly d: WorkToolsDeps) {}
 
   register(mcp: Pick<MolylabMcp, 'registerTool'>): void {
@@ -138,8 +141,9 @@ export class WorkTools {
       'report_check',
       workInput.check,
       async (ctx, input) => {
-        const checker = checkerCaller(this.d.store, ctx)
-        if (checker) return this.checkerReport(ctx, checker, input)
+        // A retry must see the reported flag set after the checks file is saved.
+        if (checkerCaller(this.d.store, ctx))
+          return this.checkerReports.run(ctx.callerSessionId, () => this.checkerReport(ctx, input))
         if (input.couldNotRun !== undefined)
           throw new Error(tEnglish('work.checker.couldNotRunOnlyChecker'))
         if (caller(this.d.store, ctx).flow.fresh)
@@ -213,9 +217,10 @@ export class WorkTools {
   // A checker's report lands on the item of the live session it checks, always as a fresh check.
   private async checkerReport(
     ctx: MolylabContext,
-    view: CheckerView,
     { item, step, findings, earlier, couldNotRun }: CheckInput
   ): Promise<{ findings: { id: string; where: string }[] }> {
+    const view = checkerCaller(this.d.store, ctx)
+    if (!view) throw new Error(tEnglish('work.checker.ownerGone'))
     const refusal = checkerRefusal(view.role, { item, step })
     if (refusal) throw new CommandRefusal(refusal)
     const owner = (): Session => {
