@@ -8,6 +8,16 @@ it('uses the latest plain statement without code or a closing offer', () => {
   )
 })
 
+it.each([
+  ['All tests pass.\n\n| File | Tests |\n| --- | --- |\n| a.ts | 2 |', 'All tests pass.'],
+  ['All tests pass.\n\n---', 'All tests pass.'],
+  ['All tests pass.\n\n* * *\n', 'All tests pass.'],
+  ['Wrote [the report](docs/report.md).', 'Wrote the report.'],
+  ['| File |\n| --- |\n| a.ts |', '']
+])('reads words, not markdown layout, from %j', (reply, expected) => {
+  expect(latestSentence(reply)).toBe(expected)
+})
+
 it('shortens at word boundaries, normalizes whitespace and preserves code points', () => {
   const ellipsis = t('notifications.ellipsis')
   expect(shorten('  one\n two  ', 7)).toBe('one two')
