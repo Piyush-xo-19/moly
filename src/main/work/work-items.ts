@@ -231,7 +231,9 @@ export function findItem(work: SessionWork | undefined, id: string): WorkItem {
 export function markBuilt(item: WorkItem, checks: ItemChecks, testsOnly = false): WorkItem {
   if (item.state !== 'building') return item
   const steps = testsOnly && !item.recheck ? stepsOf([TESTS_ONLY_STEP]) : item.steps
-  return settle({ ...item, state: 'checking', steps }, checks)
+  const built: WorkItem = { ...item, state: 'checking', steps }
+  if (steps.some(({ skill }) => skill === TESTS_ONLY_STEP)) built.testsOnly = testsOnly
+  return settle(built, checks)
 }
 
 // others: the checks of the session's other items, whose decided remarks a repeat takes over.
@@ -282,7 +284,7 @@ export function stopCheck(item: WorkItem, step: string, reason: string): WorkIte
   assertStep(item, step)
   return stuck(
     item,
-    t('work.checker.couldNotRun', { skill: stepName(step), reason }),
+    t('work.checker.couldNotRun', { skill: stepName(item, step), reason }),
     'check-could-not-run'
   )
 }
@@ -367,8 +369,8 @@ export function skipStep(
 ): { item: WorkItem; checks: ItemChecks } {
   assertAuthorStep(item, step)
   if (checks.reports[step]?.skipped)
-    throw new Error(t('work.skip.skipped', { step: stepName(step) }))
-  if (checks.reports[step]) throw new Error(t('work.skip.reported', { step: stepName(step) }))
+    throw new Error(t('work.skip.skipped', { step: stepName(item, step) }))
+  if (checks.reports[step]) throw new Error(t('work.skip.reported', { step: stepName(item, step) }))
   const updated: ItemChecks = {
     ...checks,
     reports: { ...checks.reports, [step]: { fresh: false, findings: [], skipped: true } }
@@ -383,7 +385,7 @@ export function unskipStep(
 ): { item: WorkItem; checks: ItemChecks } {
   assertAuthorStep(item, step)
   if (!checks.reports[step]?.skipped)
-    throw new Error(t('work.skip.notSkipped', { step: stepName(step) }))
+    throw new Error(t('work.skip.notSkipped', { step: stepName(item, step) }))
   const reports = { ...checks.reports }
   delete reports[step]
   const updated: ItemChecks = { ...checks, reports }
@@ -394,7 +396,8 @@ export function unskipStep(
 export function runAgain(item: WorkItem, checks: ItemChecks, step: string): WorkItem {
   assertAuthorStep(item, step)
   if (item.state === 'done') throw new Error(t('work.runAgain.done', { item: item.id }))
-  if (checks.reports[step]) throw new Error(t('work.runAgain.notWaiting', { step: stepName(step) }))
+  if (checks.reports[step])
+    throw new Error(t('work.runAgain.notWaiting', { step: stepName(item, step) }))
   return reopened(item)
 }
 

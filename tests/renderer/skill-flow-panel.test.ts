@@ -118,6 +118,17 @@ describe('the Skill flow panel', () => {
     ])
   })
 
+  it('keeps the name and summary of a preset skill called tests-only', () => {
+    const item = workItem({
+      testsOnly: false,
+      steps: [{ skill: 'tests-only', status: 'passed', findings: 0 }]
+    })
+    expect(viewOf(workOf([item]), undefined).open[0].rows[0]).toMatchObject({
+      name: 'tests-only',
+      summary: 'no remarks'
+    })
+  })
+
   it('names a tests-only step and keeps its remarks after what it checked', () => {
     const item = workItem({ steps: [{ skill: TESTS_ONLY_STEP, status: 'passed', findings: 1 }] })
     const checks: WorkChecks = { W1: [{ skill: TESTS_ONLY_STEP, remarks: [remark('F1')] }] }

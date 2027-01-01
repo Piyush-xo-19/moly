@@ -11,7 +11,7 @@ import type {
   TurnEnd,
   WorkItem
 } from '../../shared/types'
-import { stepName, TESTS_ONLY_STEP } from '../../shared/work-step'
+import { isTestsOnly, stepName } from '../../shared/work-step'
 import { t, tEnglish } from '../../renderer/src/strings/t'
 import type { SessionManager } from '../agents/session-manager'
 import type { StateStore } from '../store'
@@ -189,7 +189,7 @@ export class CheckSessions {
     })
     if (!plan) return
     const { builder, task, item, chain } = plan
-    const skills = item.recheck ? [] : plan.steps.filter((step) => step !== TESTS_ONLY_STEP)
+    const skills = item.recheck || isTestsOnly(item) ? [] : plan.steps
     let reach: Promise<Map<string, AgentKind[]>> | undefined
     for (const step of plan.steps) {
       let created: string | null = null
@@ -212,7 +212,7 @@ export class CheckSessions {
         this.d.sessions.renameSession(
           session.id,
           shorten(
-            t('work.checker.name', { skill: stepName(step), title: item.title }),
+            t('work.checker.name', { skill: stepName(item, step), title: item.title }),
             SESSION_NAME_MAX_CHARS
           )
         )
@@ -271,8 +271,7 @@ class NoCheckerError extends LocalizedError {}
 
 function checkerPrompt(item: WorkItem, step: string): string {
   if (item.recheck) return tEnglish('work.checker.recheckPrompt', { title: item.title })
-  if (step === TESTS_ONLY_STEP)
-    return tEnglish('work.checker.testsOnlyPrompt', { title: item.title })
+  if (isTestsOnly(item)) return tEnglish('work.checker.testsOnlyPrompt', { title: item.title })
   return tEnglish('work.checker.prompt', { skill: step, title: item.title })
 }
 

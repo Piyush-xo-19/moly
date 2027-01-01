@@ -214,7 +214,8 @@ describe('taskRounds', () => {
     status: WorkItem['steps'][number]['status'],
     findings: number,
     patch: Partial<WorkItem> = {}
-  ): WorkItem => doneItem({ steps: [{ skill: TESTS_ONLY_STEP, status, findings }], ...patch })
+  ): WorkItem =>
+    doneItem({ testsOnly: true, steps: [{ skill: TESTS_ONLY_STEP, status, findings }], ...patch })
 
   it('names a tests-only check and says what it checked', () => {
     const ready = task({ step: 'ready', status: 'idle' })

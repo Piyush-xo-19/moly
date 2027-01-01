@@ -1,5 +1,6 @@
 import type { AppState, CheckerRole, Session, SessionSkillFlow, WorkItem } from '../../shared/types'
 import { hasWorkRunning, isLiveSession } from '../../shared/sessions'
+import { isTestsOnly } from '../../shared/work-step'
 import { workFlow } from '../../shared/work-flow'
 import { tEnglish } from '../../renderer/src/strings/t'
 import { chainOf } from './chain'
@@ -27,6 +28,7 @@ export interface CheckerBrief {
   spec?: { goal: string; ticket?: string; outcome: string; approach: string }
   item: string
   skill: string
+  testsOnly?: true
   material:
     { document: string } | { branch: string; base: string } | { branch: string; merge: string }
   // The earlier remarks a re-check rules on; absent for a full check.
@@ -161,6 +163,7 @@ export function checkerBrief(
     ...(spec ? { spec } : {}),
     item: item.id,
     skill: view.role.step,
+    ...(isTestsOnly(item) ? { testsOnly: true } : {}),
     material: document
       ? { document }
       : recheck?.merge

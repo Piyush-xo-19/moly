@@ -2293,6 +2293,8 @@ export interface WorkItem {
   checkedAt?: string
   // When Moly last accepted work_built, a check report or fixes for it; absent until the first.
   lastReportAt?: string
+  // Distinguishes the built-in check from a preset skill with the same step name.
+  testsOnly?: boolean
   // Set on an item that re-checks the fixes of an earlier one.
   recheck?: WorkRecheck
 }

@@ -95,7 +95,7 @@ export class WorkPanel {
   // Needs the session's work tools. A fresh flow starts checkers for every waiting step of the item
   // no live checker holds; any other flow asks the builder to run the step and report it.
   async runStepAgain(sessionId: string, itemId: string, step: string): Promise<void> {
-    this.session(sessionId, workSession)
+    const session = this.session(sessionId, workSession)
     const run = this.d.store.read((state) => {
       const found = flowSession(state, sessionId)
       return (
@@ -107,7 +107,10 @@ export class WorkPanel {
     })
     if (!run) throw new Error(t('work.runAgain.toolsOff'))
     if (run.fresh && this.d.fixingTests(sessionId)) throw new Error(t('work.runAgain.fixingTests'))
-    if (run.fresh && run.held) throw new Error(t('work.runAgain.running', { step: stepName(step) }))
+    if (run.fresh && run.held)
+      throw new Error(
+        t('work.runAgain.running', { step: stepName(findItem(session.work, itemId), step) })
+      )
     await this.changeAndWake(
       sessionId,
       itemId,

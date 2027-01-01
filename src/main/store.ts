@@ -774,6 +774,7 @@ function validWork(work: unknown): boolean {
         optional(item['stuckReason'], (reason) => typeof reason === 'string') &&
         optional(item['stuckKind'], (kind) => oneOf(kind, STOP_KINDS)) &&
         optional(item['forTicket'], (forTicket) => forTicket === true) &&
+        optional(item['testsOnly'], (testsOnly) => typeof testsOnly === 'boolean') &&
         optional(item['closed'], (closed) => closed === true) &&
         optional(item['lastReportAt'], validDate) &&
         rows(item['steps'], ['skill']) &&

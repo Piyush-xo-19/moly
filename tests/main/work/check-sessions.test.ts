@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StateStore } from '../../../src/main/store'
+import { checkerBrief } from '../../../src/main/work/fresh-checks'
+import { checkerRules } from '../../../src/main/work/rules'
 import { CheckSessions } from '../../../src/main/work/check-sessions'
 import { MAX_NUDGES } from '../../../src/shared/work-step-state'
 import { emptyChecks, markBuilt, reportCheck, startWork } from '../../../src/main/work/work-items'
@@ -171,6 +173,30 @@ describe('starting checker sessions', () => {
       'checker-2',
       t('work.checker.prompt', { skill: 'audit', title: TITLE })
     )
+  })
+
+  it('runs a preset skill named tests-only on code changes with an agent that sees it', async () => {
+    const skill = 'tests-only'
+    const skillFlow = { ...FLOW, skills: [skill] }
+    const { work, item } = startWork(undefined, 'builder', skillFlow, { title: TITLE })
+    store.update((state) => {
+      state.sessions = [
+        builder({ skillFlow, work: { ...work, items: [markBuilt(item, emptyChecks())] } })
+      ]
+    })
+    seeing = { [skill]: ['codex'] }
+    await checkers.start('builder', 'W1')
+    const state = store.get()
+    const checker = state.sessions[1]
+    expect(checker.agent).toBe('codex')
+    expect(sessions.renameSession).toHaveBeenCalledWith(checker.id, `${skill} · ${TITLE}`)
+    expect(sessions.sendPrompt).toHaveBeenCalledWith(
+      checker.id,
+      t('work.checker.prompt', { title: TITLE, skill })
+    )
+    const brief = checkerBrief(state, checker)
+    if (!brief) throw new Error('Missing checker brief')
+    expect(checkerRules(brief)).toContain(t('work.checker.rules.skill', { skill }))
   })
 
   it('starts one tests-only checker, told to compare the tests', async () => {

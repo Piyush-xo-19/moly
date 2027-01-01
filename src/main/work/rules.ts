@@ -1,5 +1,4 @@
 import type { SessionSkillFlow } from '../../shared/types'
-import { TESTS_ONLY_STEP } from '../../shared/work-step'
 import { tEnglish } from '../../renderer/src/strings/t'
 import { shorten } from '../../shared/latest-sentence'
 import { MAX_GOAL_CHARS } from '../../shared/orchestrator/goal-text'
@@ -24,6 +23,7 @@ export function checkerRules({
   spec,
   item,
   skill,
+  testsOnly,
   material,
   earlier
 }: CheckerBrief): string[] {
@@ -52,7 +52,7 @@ export function checkerRules({
           tEnglish('work.checker.rules.recheckReport', { item, skill })
         ]
       : [
-          skill === TESTS_ONLY_STEP
+          testsOnly
             ? tEnglish('work.checker.rules.testsOnly')
             : tEnglish('work.checker.rules.skill', { skill }),
           tEnglish('work.checker.rules.report', { item, skill })

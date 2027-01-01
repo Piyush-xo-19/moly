@@ -1,5 +1,5 @@
 import type { SessionWork, WorkChecks, WorkItem, WorkRemark } from '../../shared/types'
-import { stepName, TESTS_ONLY_STEP } from '../../shared/work-step'
+import { isTestsOnly, stepName } from '../../shared/work-step'
 import { isOpenItem } from '../../shared/work-flow'
 import {
   itemStatus,
@@ -95,7 +95,7 @@ export function skillRows(
   const steps = itemSteps(item, evidence)
   const rows = item.steps.map(({ skill, status, findings }, index): SkillRow => {
     const remarks = reported?.find((step) => step.skill === skill)?.remarks ?? []
-    const name = stepName(skill)
+    const name = stepName(item, skill)
     if (status === 'skipped')
       return {
         skill,
@@ -120,10 +120,9 @@ export function skillRows(
       stuck: false,
       state: 'done',
       selfCheck: status === 'self-check',
-      summary:
-        skill === TESTS_ONLY_STEP
-          ? testsOnlySummary(remarks, findings)
-          : remarkSummary(remarks, findings),
+      summary: isTestsOnly(item)
+        ? testsOnlySummary(remarks, findings)
+        : remarkSummary(remarks, findings),
       remarks
     }
   })
