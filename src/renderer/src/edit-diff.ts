@@ -45,6 +45,7 @@ function aligned(before: string[], after: string[]): DiffLine[] {
 export function changedLines(oldText: string | null | undefined, newText: string): DiffLine[] {
   const before = oldText ? oldText.split('\n') : []
   const after = newText.split('\n')
+  if (!oldText && after.at(-1) === '') after.pop()
   let start = 0
   while (start < before.length && start < after.length && before[start] === after[start]) start++
   let end = 0
