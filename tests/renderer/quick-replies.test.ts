@@ -224,6 +224,23 @@ it('does not pick twice when Enter lands on a focused row', async () => {
   expect(p.onReply).not.toHaveBeenCalled()
 })
 
+it('ignores Enter on an empty input, a link and another interactive element', () => {
+  const p = props()
+  render(createElement(QuickReplies, { ...p, value }))
+  const outside = document.createElement('div')
+  const link = document.createElement('a')
+  link.href = 'https://example.test'
+  const roleButton = document.createElement('span')
+  roleButton.setAttribute('role', 'button')
+  outside.append(document.createElement('input'), link, roleButton)
+  document.body.append(outside)
+  for (const target of outside.children) {
+    expect(press('Enter', target).defaultPrevented).toBe(false)
+  }
+  expect(p.onReply).not.toHaveBeenCalled()
+  outside.remove()
+})
+
 it('shows only a thin status placeholder while preparing and removes it when dismissed', () => {
   const p = props()
   const view = render(

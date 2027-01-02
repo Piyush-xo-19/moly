@@ -117,7 +117,7 @@ export function QuickReplies({
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const step = event.key === 'ArrowDown' ? 1 : -1
         setState({ ...current, active: (base + step + options.length) % options.length })
-      } else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) choose(base)
+      } else if (event.key === 'Enter' && event.target === document.body) choose(base)
       else return
       event.preventDefault()
     }
